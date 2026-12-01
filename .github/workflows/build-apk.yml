@@ -84,7 +84,6 @@ jobs:
           retention-days: 90
 
       - name: Run Unit Tests
-        continue-on-error: true
         run: gradle test --continue
 
       - name: Publish Nightly / Continuous GitHub Release
