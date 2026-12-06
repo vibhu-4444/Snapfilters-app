@@ -1,11 +1,24 @@
 package com.snapfilters.feature.camera.ui
 
+import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
+import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,62 +29,69 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FlashAuto
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.camera.view.PreviewView
-import com.snapfilters.core.designsystem.component.ChipState
-import com.snapfilters.core.designsystem.component.ModeChip
-import com.snapfilters.core.designsystem.component.ShutterButton
-import com.snapfilters.core.designsystem.component.ShutterState
+import androidx.compose.ui.unit.sp
+import com.snapfilters.core.common.filter.FilterCatalog
+import com.snapfilters.core.common.filter.FilterItem
 import com.snapfilters.core.designsystem.theme.SnapTheme
-import com.snapfilters.feature.camera.model.CameraAspectRatio
+import com.snapfilters.feature.camera.model.CameraMode
 import com.snapfilters.feature.camera.model.FlashMode
+import com.snapfilters.feature.camera.model.TimerMode
 
 /**
- * CameraScreen provides the primary camera interface per PRD v3.0 Chapter 6, 7 & 13.
- * Supports:
- * - FR-CAM-01: Front / Rear lens switch
- * - FR-CAM-02: Sensor resolution capture
- * - FR-CAM-03: Flash mode toggle (hidden when sensor has no flash unit)
- * - FR-CAM-04: Digital zoom clamping
- * - FR-CAM-05: Manual EV compensation slider
- * - FR-CAM-06: Tap to focus and focus lock
- * - FR-CAM-07: Rule-of-thirds grid
- * - FR-CAM-08: 3s/10s timer with cancellation on back press
- * - FR-CAM-09: Aspect ratio switcher (4:3, 16:9, 1:1)
+ * CameraScreen implements an Apple iOS Light Studio camera experience:
+ * - Light porcelain studio backdrop framing a crisp bounded non-collapsing viewfinder
+ * - Champagne gold (#C9A227) accent tokens and spring physics transitions
+ * - Directly accessible live filter tray & intensity slider above the mode dial
+ * - Tactile Apple dual-ring shutter, camera flip rotation, and settings access
  */
 @Composable
 fun CameraScreen(
     viewModel: CameraViewModel,
     onPreviewViewReady: (PreviewView) -> Unit,
     onNavigateToLibrary: () -> Unit,
+    onNavigateToSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val view = LocalView.current
 
     // FR-CAM-08: Countdown cancels on back press
     BackHandler(enabled = uiState.isCountingDown) {
@@ -81,31 +101,80 @@ fun CameraScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(SnapTheme.colors.surfaceSunken)
+            .background(SnapTheme.colors.surfaceBase)
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top Controls Bar
-            CameraTopBar(
+            // 1. Apple Minimalist Studio Top Bar
+            AppleCameraTopBar(
                 uiState = uiState,
-                onFlashToggle = viewModel::cycleFlashMode,
-                onAspectRatioToggle = viewModel::cycleAspectRatio,
-                onTimerToggle = viewModel::cycleTimerMode,
-                onGridToggle = viewModel::toggleGrid,
-                onToggleExposure = viewModel::toggleExposureSlider,
+                onFlashToggle = {
+                    viewModel.cycleFlashMode()
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                },
+                onAspectRatioToggle = {
+                    viewModel.cycleAspectRatio()
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                },
+                onTimerToggle = {
+                    viewModel.cycleTimerMode()
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                },
+                onFilterTrayToggle = {
+                    viewModel.toggleFilterDrawer()
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                },
+                onGridToggle = {
+                    viewModel.toggleGrid()
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                },
+                onToggleExposure = {
+                    viewModel.toggleExposureSlider()
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                },
+                onOpenSettings = onNavigateToSettings,
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = SnapTheme.spacing.md, vertical = SnapTheme.spacing.sm)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             )
 
-            // Viewfinder Center Area
+            // 2. Active Filter Indicator Pill
+            val isCustomFilterActive = uiState.settings.selectedFilterId != "original"
+            AnimatedVisibility(
+                visible = isCustomFilterActive,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                val currentFilter = FilterCatalog.getFilter(uiState.settings.selectedFilterId)
+                Box(
+                    modifier = Modifier
+                        .padding(bottom = 6.dp)
+                        .clip(CircleShape)
+                        .background(SnapTheme.colors.accentTint)
+                        .border(1.dp, SnapTheme.colors.accent.copy(alpha = 0.65f), CircleShape)
+                        .clickable { viewModel.toggleFilterDrawer() }
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "${currentFilter.name.uppercase()} • ${(uiState.settings.filterIntensity * 100).toInt()}%",
+                        color = SnapTheme.colors.textPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    )
+                }
+            }
+
+            // 3. Non-Collapsing Optical Viewfinder Area
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 CameraViewfinder(
@@ -114,46 +183,145 @@ fun CameraScreen(
                     onPreviewViewReady = onPreviewViewReady,
                     onTapToFocus = viewModel::onFocusTapped,
                     onPinchZoom = viewModel::setZoomRatio,
-                    modifier = Modifier.fillMaxWidth()
+                    selectedFilterId = uiState.settings.selectedFilterId,
+                    filterIntensity = uiState.settings.filterIntensity,
+                    currentZoomRatio = uiState.settings.zoomRatio,
+                    minZoomRatio = uiState.capabilities.minZoomRatio,
+                    maxZoomRatio = uiState.capabilities.maxZoomRatio,
+                    focusPoint = uiState.focusPoint,
+                    focusSequence = uiState.focusSequence,
+                    onSelectZoomPreset = viewModel::setZoomRatio,
+                    modifier = Modifier.fillMaxSize()
                 )
 
                 // Exposure Compensation Slider (FR-CAM-05)
                 if (uiState.showExposureSlider && uiState.capabilities.supportsExposureCompensation) {
-                    ExposureSlider(
+                    AppleExposureSlider(
                         uiState = uiState,
                         onExposureChange = viewModel::setExposureCompensation,
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .padding(end = SnapTheme.spacing.md)
+                            .padding(end = 12.dp)
                     )
                 }
             }
 
-            // Bottom Controls Area
-            CameraBottomBar(
-                uiState = uiState,
-                onShutterClick = viewModel::onShutterPressed,
-                onLensSwitch = viewModel::switchLens,
-                onFocusLockToggle = viewModel::toggleFocusLock,
-                onNavigateToLibrary = onNavigateToLibrary,
+            // 4. Live Filter Tray & Intensity Slider
+            val isFilterTrayVisible =
+                uiState.settings.isFilterDrawerOpen || uiState.settings.cameraMode == CameraMode.Filters
+            AnimatedVisibility(
+                visible = isFilterTrayVisible,
+                enter = fadeIn(spring(dampingRatio = Spring.DampingRatioLowBouncy)) + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SnapTheme.colors.surfaceRaised)
+                        .padding(top = 8.dp, bottom = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    if (uiState.settings.selectedFilterId != "original") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "INTENSITY",
+                                color = SnapTheme.colors.textSecondary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Slider(
+                                value = uiState.settings.filterIntensity,
+                                onValueChange = viewModel::setFilterIntensity,
+                                valueRange = 0f..1f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = SnapTheme.colors.accent,
+                                    activeTrackColor = SnapTheme.colors.accent,
+                                    inactiveTrackColor = SnapTheme.colors.surfaceSunken
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = "${(uiState.settings.filterIntensity * 100).toInt()}%",
+                                color = SnapTheme.colors.accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.width(38.dp)
+                            )
+                        }
+                    }
+
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        items(FilterCatalog.ALL_FILTERS, key = { it.id }) { filter ->
+                            val isSelected = uiState.settings.selectedFilterId == filter.id
+                            AppleFilterItemView(
+                                filter = filter,
+                                isSelected = isSelected,
+                                onClick = {
+                                    viewModel.selectFilter(filter.id)
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 5. Apple Mode Carousel Dial
+            AppleModeDial(
+                selectedMode = uiState.settings.cameraMode,
+                onSelectMode = { mode ->
+                    viewModel.setCameraMode(mode)
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(SnapTheme.colors.surfaceBase)
+                    .padding(top = 8.dp, bottom = 4.dp)
+            )
+
+            // 6. Apple Dual-Ring Shutter Row
+            AppleShutterRow(
+                uiState = uiState,
+                onShutterClick = viewModel::onShutterPressed,
+                onLensSwitch = {
+                    viewModel.switchLens()
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                },
+                onNavigateToLibrary = {
+                    onNavigateToLibrary()
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(vertical = SnapTheme.spacing.lg, horizontal = SnapTheme.spacing.xl)
+                    .padding(start = 24.dp, end = 24.dp, bottom = 18.dp, top = 4.dp)
             )
         }
     }
 }
 
 @Composable
-private fun CameraTopBar(
+private fun AppleCameraTopBar(
     uiState: CameraUiState,
     onFlashToggle: () -> Unit,
     onAspectRatioToggle: () -> Unit,
     onTimerToggle: () -> Unit,
+    onFilterTrayToggle: () -> Unit,
     onGridToggle: () -> Unit,
     onToggleExposure: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -161,53 +329,407 @@ private fun CameraTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Flash control (FR-CAM-03): Completely hidden if flash unit is absent
         if (uiState.capabilities.hasFlashUnit) {
-            IconButton(onClick = onFlashToggle) {
-                val icon = when (uiState.settings.flashMode) {
-                    FlashMode.Off -> Icons.Default.FlashOff
-                    FlashMode.Auto -> Icons.Default.FlashAuto
-                    FlashMode.On, FlashMode.Torch -> Icons.Default.FlashOn
-                }
-                val tint = if (uiState.settings.flashMode != FlashMode.Off) SnapTheme.colors.accent else SnapTheme.colors.textPrimary
-                Icon(imageVector = icon, contentDescription = "Toggle Flash", tint = tint)
+            val isFlashActive = uiState.settings.flashMode != FlashMode.Off
+            val flashIcon = when (uiState.settings.flashMode) {
+                FlashMode.Off -> Icons.Default.FlashOff
+                FlashMode.Auto -> Icons.Default.FlashAuto
+                FlashMode.On, FlashMode.Torch -> Icons.Default.FlashOn
             }
-        } else {
-            Spacer(modifier = Modifier.size(48.dp))
+            AppleStudioIconButton(
+                icon = flashIcon,
+                isActive = isFlashActive,
+                onClick = onFlashToggle,
+                contentDescription = "Flash"
+            )
         }
 
-        // Aspect ratio (FR-CAM-09)
-        ModeChip(
+        AppleStudioPill(
             text = uiState.settings.aspectRatio.displayName,
-            state = ChipState.Selected,
+            isActive = true,
             onClick = onAspectRatioToggle
         )
 
-        // Timer (FR-CAM-08)
-        ModeChip(
+        val isFilterActive =
+            uiState.settings.selectedFilterId != "original" || uiState.settings.isFilterDrawerOpen
+        AppleTripleRingButton(
+            isActive = isFilterActive,
+            onClick = onFilterTrayToggle
+        )
+
+        AppleStudioPill(
             text = uiState.settings.timerMode.displayName,
-            state = if (uiState.settings.timerMode.seconds > 0) ChipState.Selected else ChipState.Idle,
+            isActive = uiState.settings.timerMode != TimerMode.Off,
             onClick = onTimerToggle
         )
 
-        // Grid (FR-CAM-07)
-        IconButton(onClick = onGridToggle) {
-            val tint = if (uiState.settings.isGridVisible) SnapTheme.colors.accent else SnapTheme.colors.textSecondary
-            Icon(imageVector = Icons.Default.GridOn, contentDescription = "Toggle Grid", tint = tint)
+        AppleStudioIconButton(
+            icon = Icons.Default.GridOn,
+            isActive = uiState.settings.isGridVisible,
+            onClick = onGridToggle,
+            contentDescription = "Grid"
+        )
+
+        if (uiState.capabilities.supportsExposureCompensation) {
+            val evVal =
+                uiState.settings.exposureCompensationIndex * uiState.capabilities.exposureCompensationStep
+            val evText = if (uiState.settings.exposureCompensationIndex != 0) {
+                String.format("%+.1f", evVal)
+            } else {
+                "±0"
+            }
+            AppleStudioPill(
+                text = evText,
+                isActive = uiState.settings.exposureCompensationIndex != 0 || uiState.showExposureSlider,
+                onClick = onToggleExposure
+            )
         }
 
-        // EV slider toggle (FR-CAM-05)
-        if (uiState.capabilities.supportsExposureCompensation) {
-            IconButton(onClick = onToggleExposure) {
-                val tint = if (uiState.showExposureSlider) SnapTheme.colors.accent else SnapTheme.colors.textSecondary
-                Icon(imageVector = Icons.Default.Tune, contentDescription = "Exposure Compensation", tint = tint)
+        AppleStudioIconButton(
+            icon = Icons.Default.Settings,
+            isActive = false,
+            onClick = onOpenSettings,
+            contentDescription = "Settings"
+        )
+    }
+}
+
+@Composable
+private fun AppleStudioIconButton(
+    icon: ImageVector,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    contentDescription: String
+) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(if (isActive) SnapTheme.colors.accentTint else SnapTheme.colors.surfaceRaised)
+            .border(
+                0.75.dp,
+                if (isActive) SnapTheme.colors.accent else SnapTheme.colors.surfaceSunken,
+                CircleShape
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (isActive) SnapTheme.colors.accent else SnapTheme.colors.textPrimary,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
+private fun AppleStudioPill(
+    text: String,
+    isActive: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (isActive) SnapTheme.colors.accentTint else SnapTheme.colors.surfaceRaised)
+            .border(
+                0.75.dp,
+                if (isActive) SnapTheme.colors.accent else SnapTheme.colors.surfaceSunken,
+                CircleShape
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = if (isActive) SnapTheme.colors.textPrimary else SnapTheme.colors.textSecondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+private fun AppleTripleRingButton(
+    isActive: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(if (isActive) SnapTheme.colors.accentTint else SnapTheme.colors.surfaceRaised)
+            .border(
+                0.75.dp,
+                if (isActive) SnapTheme.colors.accent else SnapTheme.colors.surfaceSunken,
+                CircleShape
+            )
+            .semantics { contentDescription = "Toggle Live Filters" }
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        val ringColor = if (isActive) SnapTheme.colors.accent else SnapTheme.colors.textPrimary
+        Box(modifier = Modifier.size(19.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .align(Alignment.TopCenter)
+                    .border(1.3.dp, ringColor, CircleShape)
+            )
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .align(Alignment.BottomStart)
+                    .border(1.3.dp, ringColor, CircleShape)
+            )
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .align(Alignment.BottomEnd)
+                    .border(1.3.dp, ringColor, CircleShape)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppleFilterItemView(
+    filter: FilterItem,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    val scaleAnim by animateFloatAsState(
+        targetValue = if (isSelected) 1.1f else 1.0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy),
+        label = "filterScale"
+    )
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .scale(scaleAnim)
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .border(
+                    width = if (isSelected) 2.5.dp else 1.dp,
+                    color = if (isSelected) SnapTheme.colors.accent else SnapTheme.colors.surfaceSunken,
+                    shape = CircleShape
+                )
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color(filter.primaryColor),
+                            Color(filter.secondaryColor)
+                        )
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isSelected) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.85f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = SnapTheme.colors.accent,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Text(
+            text = filter.name.uppercase(),
+            color = if (isSelected) SnapTheme.colors.accent else SnapTheme.colors.textSecondary,
+            fontSize = 10.sp,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            letterSpacing = 0.4.sp
+        )
+    }
+}
+
+@Composable
+private fun AppleModeDial(
+    selectedMode: CameraMode,
+    onSelectMode: (CameraMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val modes = listOf(
+        CameraMode.Portrait,
+        CameraMode.Photo,
+        CameraMode.Cinematic,
+        CameraMode.Filters,
+        CameraMode.Pro
+    )
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        modes.forEach { mode ->
+            val isSelected = selectedMode == mode
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .clickable { onSelectMode(mode) }
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = mode.displayName,
+                    color = if (isSelected) SnapTheme.colors.accent else SnapTheme.colors.textSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                    letterSpacing = 0.9.sp
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Box(
+                    modifier = Modifier
+                        .size(4.dp)
+                        .clip(CircleShape)
+                        .background(if (isSelected) SnapTheme.colors.accent else Color.Transparent)
+                )
             }
         }
     }
 }
 
 @Composable
-private fun ExposureSlider(
+private fun AppleShutterRow(
+    uiState: CameraUiState,
+    onShutterClick: () -> Unit,
+    onLensSwitch: () -> Unit,
+    onNavigateToLibrary: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val view = LocalView.current
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // 1. Photo Library Shortcut
+        Box(
+            modifier = Modifier
+                .size(50.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(SnapTheme.colors.surfaceRaised)
+                .border(1.dp, SnapTheme.colors.surfaceSunken, RoundedCornerShape(14.dp))
+                .clickable(onClick = onNavigateToLibrary),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.PhotoLibrary,
+                contentDescription = "Photo Library",
+                tint = SnapTheme.colors.textPrimary,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+
+        // 2. Apple Light-Studio Dual-Ring Shutter
+        var isPressedInternal by remember { mutableStateOf(false) }
+        val isPressed = uiState.isTakingPicture || isPressedInternal
+
+        val discScale by animateFloatAsState(
+            targetValue = if (isPressed) 0.87f else 1.0f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioLowBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            label = "shutterScale"
+        )
+
+        val ringColor = if (uiState.isCountingDown) SnapTheme.colors.accent else SnapTheme.colors.textPrimary
+        val discColor = if (uiState.isCountingDown) SnapTheme.colors.accent else SnapTheme.colors.textPrimary
+
+        Box(
+            modifier = Modifier
+                .size(76.dp)
+                .semantics { contentDescription = "Camera Shutter" }
+                .border(width = 3.5.dp, color = ringColor, shape = CircleShape)
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onPress = {
+                            isPressedInternal = true
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            tryAwaitRelease()
+                            isPressedInternal = false
+                        },
+                        onTap = { onShutterClick() }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(62.dp)
+                    .scale(discScale)
+                    .clip(CircleShape)
+                    .background(discColor),
+                contentAlignment = Alignment.Center
+            ) {
+                if (uiState.isCountingDown && uiState.countdownSecondsRemaining != null) {
+                    Text(
+                        text = uiState.countdownSecondsRemaining.toString(),
+                        color = SnapTheme.colors.surfaceBase,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        // 3. Camera Flip Button
+        var rotationDegrees by remember { mutableFloatStateOf(0f) }
+        val animatedRotation by animateFloatAsState(
+            targetValue = rotationDegrees,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioLowBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            label = "cameraFlipRotation"
+        )
+
+        Box(
+            modifier = Modifier
+                .size(50.dp)
+                .clip(CircleShape)
+                .background(SnapTheme.colors.surfaceRaised)
+                .border(1.dp, SnapTheme.colors.surfaceSunken, CircleShape)
+                .clickable {
+                    rotationDegrees += 180f
+                    onLensSwitch()
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Cameraswitch,
+                contentDescription = "Switch Camera",
+                tint = SnapTheme.colors.textPrimary,
+                modifier = Modifier
+                    .size(24.dp)
+                    .rotate(animatedRotation)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppleExposureSlider(
     uiState: CameraUiState,
     onExposureChange: (Int) -> Unit,
     modifier: Modifier = Modifier
@@ -217,16 +739,18 @@ private fun ExposureSlider(
 
     Column(
         modifier = modifier
-            .clip(SnapTheme.shapes.control)
-            .background(SnapTheme.colors.surfaceRaised.copy(alpha = 0.85f))
-            .padding(SnapTheme.spacing.sm),
+            .clip(RoundedCornerShape(16.dp))
+            .background(SnapTheme.colors.surfaceBase.copy(alpha = 0.92f))
+            .border(1.dp, SnapTheme.colors.surfaceSunken, RoundedCornerShape(16.dp))
+            .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         val evValue = current * caps.exposureCompensationStep
         Text(
             text = String.format("%+.1f EV", evValue),
-            style = SnapTheme.typography.caption,
-            color = SnapTheme.colors.textPrimary
+            color = SnapTheme.colors.accent,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold
         )
 
         Slider(
@@ -239,72 +763,7 @@ private fun ExposureSlider(
                 activeTrackColor = SnapTheme.colors.accent,
                 inactiveTrackColor = SnapTheme.colors.surfaceSunken
             ),
-            modifier = Modifier.width(120.dp)
+            modifier = Modifier.width(110.dp)
         )
     }
 }
-
-@Composable
-private fun CameraBottomBar(
-    uiState: CameraUiState,
-    onShutterClick: () -> Unit,
-    onLensSwitch: () -> Unit,
-    onFocusLockToggle: () -> Unit,
-    onNavigateToLibrary: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // Library pill button
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(SnapTheme.colors.surfaceRaised)
-                .clickable(onClick = onNavigateToLibrary),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.PhotoLibrary,
-                contentDescription = "Photo Library",
-                tint = SnapTheme.colors.textPrimary
-            )
-        }
-
-        // Shutter Button (72 dp ring, 60 dp inner disc)
-        val shutterState = when {
-            uiState.isCountingDown -> ShutterState.TimerCounting
-            uiState.isTakingPicture -> ShutterState.Pressed
-            else -> ShutterState.Idle
-        }
-
-        ShutterButton(
-            state = shutterState,
-            timerSecondsRemaining = uiState.countdownSecondsRemaining,
-            onClick = onShutterClick
-        )
-
-        // Controls container: Lens Switch (FR-CAM-01) & Focus Lock (FR-CAM-06)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (uiState.capabilities.supportsFocusLock) {
-                IconButton(onClick = onFocusLockToggle) {
-                    val tint = if (uiState.settings.isFocusLocked) SnapTheme.colors.accent else SnapTheme.colors.textSecondary
-                    val icon = if (uiState.settings.isFocusLocked) Icons.Default.Lock else Icons.Default.LockOpen
-                    Icon(imageVector = icon, contentDescription = "Focus Lock", tint = tint)
-                }
-            }
-
-            IconButton(onClick = onLensSwitch) {
-                Icon(
-                    imageVector = Icons.Default.Cameraswitch,
-                    contentDescription = "Switch Camera",
-                    tint = SnapTheme.colors.textPrimary
-                )
-            }
-        }
-    }
-}
-
