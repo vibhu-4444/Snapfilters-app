@@ -1,6 +1,12 @@
 package com.snapfilters.feature.settings
 
 import com.snapfilters.feature.settings.ui.SettingsViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -17,14 +23,17 @@ import java.io.File
  * 5. Delete recovery code secret
  * 6. Purge local cache and device Keystore tokens
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class AccountDeletionCascadeTest {
 
+    private val testDispatcher = UnconfinedTestDispatcher()
     private lateinit var tempCacheDir: File
     private var isSessionCleared = false
     private lateinit var viewModel: SettingsViewModel
 
     @Before
     fun setUp() {
+        Dispatchers.setMain(testDispatcher)
         tempCacheDir = File.createTempFile("cache_test", "").apply {
             delete()
             mkdirs()
@@ -35,9 +44,14 @@ class AccountDeletionCascadeTest {
         }
     }
 
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+        tempCacheDir.deleteRecursively()
+    }
+
     @Test
     fun delete_account_cascade_purges_cache_and_clears_session() {
-        // Create dummy cached files
         val fileA = File(tempCacheDir, "cached_share_photo.jpg")
         fileA.writeText("CACHE_DATA")
         val fileB = File(tempCacheDir, "temp_export.png")
@@ -46,15 +60,23 @@ class AccountDeletionCascadeTest {
         viewModel.refreshStorageUsage()
         assertTrue("Cache size must be greater than zero", viewModel.uiState.value.cacheSizeBytes > 0)
 
-        // Trigger account deletion cascade
         viewModel.confirmDeleteAccount()
 
-        // Verify local artifacts are fully purged
         val remainingFiles = tempCacheDir.listFiles() ?: emptyArray()
         assertEquals("All local cache files must be purged during account deletion", 0, remainingFiles.size)
         assertTrue("Device session and Keystore tokens must be cleared", isSessionCleared)
+    }
 
-        tempCacheDir.deleteRecursively()
+    @Test
+    fun clear_share_cache_resets_cache_size_without_clearing_session() {
+        File(tempCacheDir, "temp_preview.jpg").writeText("PREVIEW_BYTES")
+        viewModel.refreshStorageUsage()
+        assertTrue(viewModel.uiState.value.cacheSizeBytes > 0L)
+
+        viewModel.clearShareCache()
+
+        assertEquals(0L, viewModel.uiState.value.cacheSizeBytes)
+        assertFalse(isSessionCleared)
     }
 
     @Test
