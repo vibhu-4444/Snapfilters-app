@@ -3,12 +3,12 @@ package com.snapfilters.feature.editor.export
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import com.snapfilters.core.common.filter.FilterEngine
+import com.snapfilters.core.common.image.ExifOrientation
 import com.snapfilters.core.database.dao.PhotoDao
 import com.snapfilters.core.database.entity.PhotoRecordEntity
 import com.snapfilters.core.database.entity.SaveMode
@@ -74,9 +74,9 @@ class ImageExporter(
                 savedOriginalUri = uri.toString()
             }
 
-            // 2. Filtered file save (Render LUT pass + JPEG q95)
+            // 2. Filtered file save (EXIF-normalized decode + LUT pass + JPEG q95)
             if (saveMode == SaveMode.FILTERED_ONLY || saveMode == SaveMode.BOTH) {
-                val sourceBitmap = BitmapFactory.decodeFile(sourceFile.absolutePath)
+                val sourceBitmap = ExifOrientation.decodeOrientedFile(sourceFile)
                     ?: return@withContext ExportResult.Error("Failed to decode source image.")
 
                 val renderedBitmap = if (filterId != null && intensity > 0.0f) {

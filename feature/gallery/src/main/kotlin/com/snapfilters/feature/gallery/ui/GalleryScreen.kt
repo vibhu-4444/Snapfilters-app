@@ -1,8 +1,6 @@
 package com.snapfilters.feature.gallery.ui
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,10 +55,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.snapfilters.core.common.image.ExifOrientation
 import com.snapfilters.core.designsystem.theme.SnapTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 data class GalleryItem(
     val id: String,
@@ -222,7 +220,7 @@ private fun GalleryThumbnailTile(
     LaunchedEffect(item.displayUri) {
         val uri = item.displayUri ?: return@LaunchedEffect
         thumbnail = withContext(Dispatchers.IO) {
-            decodeThumbnailBitmap(uri, context.contentResolver, targetPx = 360)
+            ExifOrientation.decodeOrientedBitmap(uri, context.contentResolver, maxDimension = 360)
         }
     }
 
@@ -350,39 +348,5 @@ private fun GalleryDetailSheet(
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
-    }
-}
-
-private fun decodeThumbnailBitmap(
-    uriString: String,
-    resolver: android.content.ContentResolver,
-    targetPx: Int
-): Bitmap? {
-    return try {
-        val uri = Uri.parse(uriString)
-        val rawPath = uri.path
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-
-        if (uri.scheme == "content") {
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        } else if (!rawPath.isNullOrBlank() && File(rawPath).exists()) {
-            BitmapFactory.decodeFile(rawPath, bounds)
-        } else {
-            return null
-        }
-
-        var sample = 1
-        while ((bounds.outWidth / sample) > targetPx && (bounds.outHeight / sample) > targetPx) {
-            sample *= 2
-        }
-
-        val decode = BitmapFactory.Options().apply { inSampleSize = sample }
-        if (uri.scheme == "content") {
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decode) }
-        } else {
-            BitmapFactory.decodeFile(rawPath, decode)
-        }
-    } catch (_: Exception) {
-        null
     }
 }
