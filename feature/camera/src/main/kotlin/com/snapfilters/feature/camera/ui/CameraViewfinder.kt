@@ -82,6 +82,7 @@ fun CameraViewfinder(
     maxZoomRatio: Float = 8.0f,
     focusPoint: Pair<Float, Float>? = null,
     focusSequence: Long = 0L,
+    isFocusLocked: Boolean = false,
     onSelectZoomPreset: (Float) -> Unit = onPinchZoom,
     modifier: Modifier = Modifier
 ) {
@@ -217,8 +218,34 @@ fun CameraViewfinder(
             // 4. Apple-style Animated Tap-to-Focus Reticle
             FocusReticle(
                 focusPoint = focusPoint,
-                focusSequence = focusSequence
+                focusSequence = focusSequence,
+                isFocusLocked = isFocusLocked
             )
+
+            // 4b. Apple-style AE/AF LOCK Badge
+            AnimatedVisibility(
+                visible = isFocusLocked,
+                enter = fadeIn(tween(150)),
+                exit = fadeOut(tween(150)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(ColorAccent)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "AE/AF LOCK",
+                        color = Color.Black,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    )
+                }
+            }
 
             // 5. Apple-style Capability-Aware Floating Zoom Pill
             Box(
@@ -244,14 +271,15 @@ fun CameraViewfinder(
 @Composable
 private fun FocusReticle(
     focusPoint: Pair<Float, Float>?,
-    focusSequence: Long
+    focusSequence: Long,
+    isFocusLocked: Boolean = false
 ) {
     if (focusPoint == null) return
 
-    var isVisible by remember(focusSequence) { mutableStateOf(true) }
+    var isVisible by remember(focusSequence, isFocusLocked) { mutableStateOf(true) }
     val reticleScale = remember(focusSequence) { Animatable(1.35f) }
 
-    LaunchedEffect(focusSequence) {
+    LaunchedEffect(focusSequence, isFocusLocked) {
         isVisible = true
         reticleScale.animateTo(
             targetValue = 1.0f,
@@ -260,8 +288,10 @@ private fun FocusReticle(
                 stiffness = Spring.StiffnessMediumLow
             )
         )
-        delay(2200)
-        isVisible = false
+        if (!isFocusLocked) {
+            delay(2200)
+            isVisible = false
+        }
     }
 
     AnimatedVisibility(

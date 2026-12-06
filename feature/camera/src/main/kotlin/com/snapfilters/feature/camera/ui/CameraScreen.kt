@@ -40,6 +40,8 @@ import androidx.compose.material.icons.filled.FlashAuto
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -190,9 +192,38 @@ fun CameraScreen(
                     maxZoomRatio = uiState.capabilities.maxZoomRatio,
                     focusPoint = uiState.focusPoint,
                     focusSequence = uiState.focusSequence,
+                    isFocusLocked = uiState.settings.isFocusLocked,
                     onSelectZoomPreset = viewModel::setZoomRatio,
                     modifier = Modifier.fillMaxSize()
                 )
+
+                // Subtle AE/AF Lock Floating Button (Bottom-Right of Viewfinder)
+                if (uiState.capabilities.supportsFocusLock) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 16.dp, bottom = 14.dp)
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (uiState.settings.isFocusLocked) SnapTheme.colors.accent
+                                else Color.Black.copy(alpha = 0.55f)
+                            )
+                            .border(0.5.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                            .clickable {
+                                viewModel.toggleFocusLock()
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (uiState.settings.isFocusLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                            contentDescription = "Toggle AE/AF Lock",
+                            tint = if (uiState.settings.isFocusLocked) Color.Black else Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
 
                 // Exposure Compensation Slider (FR-CAM-05)
                 if (uiState.showExposureSlider && uiState.capabilities.supportsExposureCompensation) {
