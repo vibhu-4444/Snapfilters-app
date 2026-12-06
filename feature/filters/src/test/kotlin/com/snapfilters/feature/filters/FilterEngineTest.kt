@@ -4,15 +4,18 @@ import android.graphics.Bitmap
 import com.snapfilters.feature.filters.catalogue.BuiltInFilters
 import com.snapfilters.feature.filters.engine.FilterEngineImpl
 import com.snapfilters.feature.filters.repository.LutRepository
-import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], manifest = Config.NONE)
 class FilterEngineTest {
 
     private lateinit var mockRepository: LutRepository
@@ -64,6 +67,25 @@ class FilterEngineTest {
                     resultBitmap.getPixel(x, y)
                 )
             }
+        }
+    }
+
+    @Test
+    fun full_intensity_meridian_transforms_midtone_pixel() {
+        val tempDir = File.createTempFile("lut_repo_test", "").apply {
+            delete()
+            mkdirs()
+        }
+        try {
+            val realEngine = FilterEngineImpl(LutRepository(tempDir))
+            val bmp = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+            val originalColor = android.graphics.Color.rgb(120, 140, 160)
+            bmp.setPixel(1, 1, originalColor)
+
+            val graded = realEngine.apply("meridian", 1.0f, bmp)
+            assertNotEquals("Full-intensity LUT pass must alter color values", originalColor, graded.getPixel(1, 1))
+        } finally {
+            tempDir.deleteRecursively()
         }
     }
 }

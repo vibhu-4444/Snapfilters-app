@@ -97,14 +97,22 @@ object CubeParser {
                 continue
             }
 
-            // Unknown directive check
-            if (trimmed.first().isLetter()) {
+            val tokens = trimmed.split(Regex("\\s+"))
+            val isSpecialFloatRow = tokens.size >= 3 && tokens.take(3).any { token ->
+                token.equals("NaN", ignoreCase = true) ||
+                    token.equals("Inf", ignoreCase = true) ||
+                    token.equals("-Inf", ignoreCase = true) ||
+                    token.equals("Infinity", ignoreCase = true) ||
+                    token.equals("-Infinity", ignoreCase = true)
+            }
+
+            // Unknown directive check (do not misclassify NaN/Inf numeric rows as directives)
+            if (trimmed.first().isLetter() && !isSpecialFloatRow) {
                 val directive = trimmed.substringBefore(" ")
                 throw CubeParseException("Unknown directive '$directive' on line $lineNumber.")
             }
 
             // Data line: 3 floats
-            val tokens = trimmed.split(Regex("\\s+"))
             if (tokens.size < 3) {
                 throw CubeParseException("This LUT contains invalid numbers on line $lineNumber.")
             }
