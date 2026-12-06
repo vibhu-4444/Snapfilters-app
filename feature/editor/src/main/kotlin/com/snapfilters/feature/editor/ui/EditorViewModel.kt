@@ -16,7 +16,11 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 sealed interface EditorUiEvent {
-    data class ExportComplete(val success: Boolean, val message: String) : EditorUiEvent
+    data class ExportComplete(
+        val success: Boolean,
+        val message: String,
+        val savedUri: String? = null
+    ) : EditorUiEvent
 }
 
 data class EditorUiState(
@@ -25,7 +29,9 @@ data class EditorUiState(
     val isDraggingSlider: Boolean = false,
     val showSaveSheet: Boolean = false,
     val isExporting: Boolean = false,
-    val saveMode: SaveMode = SaveMode.FILTERED_ONLY
+    val saveMode: SaveMode = SaveMode.FILTERED_ONLY,
+    val lastExportedUri: String? = null,
+    val statusBanner: String? = null
 )
 
 class EditorViewModel(
@@ -39,8 +45,22 @@ class EditorViewModel(
     private val _events = MutableSharedFlow<EditorUiEvent>()
     val events: SharedFlow<EditorUiEvent> = _events.asSharedFlow()
 
+    private var initializedKey: String? = null
+
+    fun initializeOnce(sessionKey: String, filterId: String?, intensity: Float) {
+        if (initializedKey == sessionKey) return
+        initializedKey = sessionKey
+        _uiState.update {
+            it.copy(
+                selectedFilterId = filterId ?: "meridian",
+                filterIntensity = intensity.coerceIn(0.0f, 1.0f),
+                statusBanner = null
+            )
+        }
+    }
+
     fun selectFilter(filterId: String?) {
-        _uiState.update { it.copy(selectedFilterId = filterId) }
+        _uiState.update { it.copy(selectedFilterId = filterId, statusBanner = null) }
     }
 
     fun setFilterIntensity(intensity: Float) {
@@ -64,31 +84,67 @@ class EditorViewModel(
         _uiState.update { it.copy(saveMode = saveMode) }
     }
 
+    fun clearStatusBanner() {
+        _uiState.update { it.copy(statusBanner = null) }
+    }
+
     fun confirmSave() {
-        val file = sourceFile ?: return
+        val file = sourceFile ?: run {
+            _uiState.update {
+                it.copy(
+                    showSaveSheet = false,
+                    statusBanner = "No source file available to export."
+                )
+            }
+            return
+        }
         val currentState = _uiState.value
 
-        _uiState.update { it.copy(isExporting = true, showSaveSheet = false) }
+        _uiState.update { it.copy(isExporting = true, showSaveSheet = false, statusBanner = null) }
 
         viewModelScope.launch {
             val result = imageExporter?.exportPhoto(
                 sourceFile = file,
-                filterId = currentState.selectedFilterId,
+                filterId = if (currentState.selectedFilterId == "original") null else currentState.selectedFilterId,
                 intensity = currentState.filterIntensity,
                 saveMode = currentState.saveMode
             )
 
-            _uiState.update { it.copy(isExporting = false) }
-
             when (result) {
                 is ExportResult.Success -> {
-                    _events.emit(EditorUiEvent.ExportComplete(true, "Photograph saved successfully."))
+                    val savedUri = result.filteredUri ?: result.originalUri
+                    _uiState.update {
+                        it.copy(
+                            isExporting = false,
+                            lastExportedUri = savedUri,
+                            statusBanner = "Saved to Pictures/Snapfilters"
+                        )
+                    }
+                    _events.emit(
+                        EditorUiEvent.ExportComplete(
+                            success = true,
+                            message = "Photograph saved successfully.",
+                            savedUri = savedUri
+                        )
+                    )
                 }
                 is ExportResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isExporting = false,
+                            statusBanner = result.message
+                        )
+                    }
                     _events.emit(EditorUiEvent.ExportComplete(false, result.message))
                 }
                 null -> {
-                    _events.emit(EditorUiEvent.ExportComplete(true, "Photograph saved."))
+                    _uiState.update {
+                        it.copy(
+                            isExporting = false,
+                            statusBanner = "Exporter unavailable in preview mode."
+                        )
+                    }
+                    _events.emit(EditorUiEvent.ExportComplete(false, "Exporter not configured."))
                 }
             }
         }
