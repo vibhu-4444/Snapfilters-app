@@ -1,8 +1,6 @@
 package com.snapfilters.feature.editor.ui
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.net.Uri
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -66,10 +64,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.snapfilters.core.common.filter.FilterCatalog
 import com.snapfilters.core.common.filter.FilterItem
+import com.snapfilters.core.common.image.ExifOrientation
 import com.snapfilters.core.designsystem.theme.SnapTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * EditorScreen per PRD v3.0 Chapter 6, 7 & 16:
@@ -95,7 +93,7 @@ fun EditorScreen(
 
     LaunchedEffect(photoUri) {
         previewBitmap = withContext(Dispatchers.IO) {
-            decodePreviewBitmap(photoUri, context.contentResolver)
+            ExifOrientation.decodeOrientedBitmap(photoUri, context.contentResolver, maxDimension = 2048)
         }
     }
 
@@ -415,40 +413,5 @@ private fun EditorFilterSwatch(
             color = if (isSelected) SnapTheme.colors.accent else SnapTheme.colors.textSecondary,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
         )
-    }
-}
-
-private fun decodePreviewBitmap(
-    photoUri: String,
-    resolver: android.content.ContentResolver,
-    maxDimension: Int = 2048
-): Bitmap? {
-    if (photoUri.isBlank()) return null
-    return try {
-        val parsed = Uri.parse(photoUri)
-        val rawPath = parsed.path
-        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-
-        if (parsed.scheme == "content") {
-            resolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, boundsOpts) }
-        } else if (!rawPath.isNullOrBlank() && File(rawPath).exists()) {
-            BitmapFactory.decodeFile(rawPath, boundsOpts)
-        } else {
-            return null
-        }
-
-        var sampleSize = 1
-        while ((boundsOpts.outWidth / sampleSize) > maxDimension || (boundsOpts.outHeight / sampleSize) > maxDimension) {
-            sampleSize *= 2
-        }
-
-        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        if (parsed.scheme == "content") {
-            resolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
-        } else {
-            BitmapFactory.decodeFile(rawPath, decodeOpts)
-        }
-    } catch (_: Exception) {
-        null
     }
 }
