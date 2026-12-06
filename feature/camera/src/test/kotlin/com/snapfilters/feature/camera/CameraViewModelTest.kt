@@ -189,5 +189,32 @@ class CameraViewModelTest {
         viewModel.cycleAspectRatio()
         assertEquals(CameraAspectRatio.Ratio4_3, viewModel.uiState.value.settings.aspectRatio)
     }
+
+    @Test
+    fun camera_mode_switch_and_filter_selection() {
+        val viewModel = CameraViewModel(mockCapabilityProber, mockDispatchers)
+        assertEquals("original", viewModel.uiState.value.settings.selectedFilterId)
+        assertFalse(viewModel.uiState.value.settings.isFilterDrawerOpen)
+
+        viewModel.selectFilter("meridian")
+        assertEquals("meridian", viewModel.uiState.value.settings.selectedFilterId)
+
+        viewModel.setFilterIntensity(0.85f)
+        assertEquals(0.85f, viewModel.uiState.value.settings.filterIntensity, 0.001f)
+
+        viewModel.setFilterIntensity(1.5f)
+        assertEquals(1.0f, viewModel.uiState.value.settings.filterIntensity, 0.001f)
+
+        viewModel.setCameraMode(CameraMode.Cinematic)
+        assertEquals(CameraAspectRatio.Ratio16_9, viewModel.uiState.value.settings.aspectRatio)
+
+        viewModel.setCameraMode(CameraMode.Filters)
+        assertTrue(viewModel.uiState.value.settings.isFilterDrawerOpen)
+
+        viewModel.onFocusTapped(0.25f, 0.75f)
+        val seq1 = viewModel.uiState.value.focusSequence
+        viewModel.onFocusTapped(0.5f, 0.5f)
+        assertTrue(viewModel.uiState.value.focusSequence > seq1)
+    }
 }
 
