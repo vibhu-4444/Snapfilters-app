@@ -24,6 +24,14 @@ enum class TimerMode(val seconds: Int, val displayName: String) {
     Sec10(10, "10s")
 }
 
+enum class CameraMode(val displayName: String) {
+    Photo("PHOTO"),
+    Portrait("PORTRAIT"),
+    Cinematic("CINEMATIC"),
+    Filters("FILTERS"),
+    Pro("PRO")
+}
+
 data class CameraSettings(
     val lensFacing: LensFacing = LensFacing.Back,
     val flashMode: FlashMode = FlashMode.Auto,
@@ -32,6 +40,9 @@ data class CameraSettings(
     val isGridVisible: Boolean = false,
     val zoomRatio: Float = 1.0f,
     val exposureCompensationIndex: Int = 0,
-    val isFocusLocked: Boolean = false
+    val isFocusLocked: Boolean = false,
+    val cameraMode: CameraMode = CameraMode.Photo,
+    val selectedFilterId: String = "original",
+    val filterIntensity: Float = 1.0f,
+    val isFilterDrawerOpen: Boolean = false
 )
-

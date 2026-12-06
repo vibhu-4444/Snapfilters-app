@@ -7,6 +7,7 @@ import com.snapfilters.core.common.dispatchers.DefaultCoroutineDispatchers
 import com.snapfilters.feature.camera.core.CameraCapabilityProber
 import com.snapfilters.feature.camera.model.CameraAspectRatio
 import com.snapfilters.feature.camera.model.CameraCapabilities
+import com.snapfilters.feature.camera.model.CameraMode
 import com.snapfilters.feature.camera.model.CameraSettings
 import com.snapfilters.feature.camera.model.FlashMode
 import com.snapfilters.feature.camera.model.LensFacing
@@ -23,7 +24,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 sealed interface CameraUiEvent {
-    data object TriggerCapture : CameraUiEvent
+    data class TriggerCapture(
+        val filterId: String,
+        val intensity: Float
+    ) : CameraUiEvent
     data class ShowToast(val message: String) : CameraUiEvent
     data object CancelCountdown : CameraUiEvent
 }
@@ -35,7 +39,8 @@ data class CameraUiState(
     val isCountingDown: Boolean = false,
     val countdownSecondsRemaining: Int? = null,
     val showExposureSlider: Boolean = false,
-    val focusPoint: Pair<Float, Float>? = null // (x, y) in 0f..1f coords
+    val focusPoint: Pair<Float, Float>? = null, // (x, y) in 0f..1f coords
+    val focusSequence: Long = 0L
 )
 
 class CameraViewModel(
@@ -83,7 +88,7 @@ class CameraViewModel(
             state.copy(
                 settings = state.settings.copy(
                     lensFacing = newFacing,
-                    zoomRatio = 1.0f,
+                    zoomRatio = 1.0f.coerceIn(capabilities.minZoomRatio, capabilities.maxZoomRatio),
                     exposureCompensationIndex = 0,
                     isFocusLocked = false
                 ),
@@ -93,7 +98,53 @@ class CameraViewModel(
         }
     }
 
-    // FR-CAM-03: Flash mode toggle (Persisted across sessions)
+    // Apple-inspired Mode Switching
+    fun setCameraMode(mode: CameraMode) {
+        _uiState.update { state ->
+            val isDrawerOpen = if (mode == CameraMode.Filters) true else state.settings.isFilterDrawerOpen
+            val aspectRatio = when (mode) {
+                CameraMode.Cinematic -> CameraAspectRatio.Ratio16_9
+                else -> state.settings.aspectRatio
+            }
+            state.copy(
+                settings = state.settings.copy(
+                    cameraMode = mode,
+                    isFilterDrawerOpen = isDrawerOpen,
+                    aspectRatio = aspectRatio
+                )
+            )
+        }
+    }
+
+    // Live Filter Selection
+    fun selectFilter(filterId: String) {
+        _uiState.update { state ->
+            state.copy(
+                settings = state.settings.copy(selectedFilterId = filterId)
+            )
+        }
+    }
+
+    fun setFilterIntensity(intensity: Float) {
+        val clamped = intensity.coerceIn(0f, 1f)
+        _uiState.update { state ->
+            state.copy(
+                settings = state.settings.copy(filterIntensity = clamped)
+            )
+        }
+    }
+
+    fun toggleFilterDrawer() {
+        _uiState.update { state ->
+            state.copy(
+                settings = state.settings.copy(
+                    isFilterDrawerOpen = !state.settings.isFilterDrawerOpen
+                )
+            )
+        }
+    }
+
+    // FR-CAM-03: Flash mode toggle
     fun cycleFlashMode() {
         if (!_uiState.value.capabilities.hasFlashUnit) return
         val current = _uiState.value.settings.flashMode
@@ -111,7 +162,7 @@ class CameraViewModel(
         _uiState.update { it.copy(settings = it.settings.copy(flashMode = flashMode)) }
     }
 
-    // FR-CAM-04: Pinch zoom clamped to device maximum
+    // FR-CAM-04: Zoom control clamped to device bounds
     fun setZoomRatio(ratio: Float) {
         val caps = _uiState.value.capabilities
         val clampedRatio = ratio.coerceIn(caps.minZoomRatio, caps.maxZoomRatio)
@@ -134,7 +185,17 @@ class CameraViewModel(
     // FR-CAM-06: Tap to focus and focus lock
     fun onFocusTapped(x: Float, y: Float) {
         if (!_uiState.value.capabilities.supportsAutoFocus) return
-        _uiState.update { it.copy(focusPoint = Pair(x, y), settings = it.settings.copy(isFocusLocked = false)) }
+        _uiState.update {
+            it.copy(
+                focusPoint = Pair(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f)),
+                focusSequence = it.focusSequence + 1,
+                settings = it.settings.copy(isFocusLocked = false)
+            )
+        }
+    }
+
+    fun clearFocusPoint() {
+        _uiState.update { it.copy(focusPoint = null) }
     }
 
     fun toggleFocusLock() {
@@ -213,9 +274,11 @@ class CameraViewModel(
     }
 
     private fun triggerActualCapture() {
+        val filterId = _uiState.value.settings.selectedFilterId
+        val intensity = _uiState.value.settings.filterIntensity
         _uiState.update { it.copy(isTakingPicture = true) }
         viewModelScope.launch {
-            _events.emit(CameraUiEvent.TriggerCapture)
+            _events.emit(CameraUiEvent.TriggerCapture(filterId = filterId, intensity = intensity))
         }
     }
 
@@ -223,4 +286,3 @@ class CameraViewModel(
         _uiState.update { it.copy(isTakingPicture = false) }
     }
 }
-
