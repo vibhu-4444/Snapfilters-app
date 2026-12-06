@@ -40,7 +40,8 @@ fun SnapTheme(
         LocalSnapColors provides colors,
         LocalSnapTypography provides SnapTypography(),
         LocalSnapSpacing provides SnapSpacing(),
-        LocalSnapShapes provides SnapShapes()
+        LocalSnapShapes provides SnapShapes(),
+        LocalSnapMotion provides SnapMotion()
     ) {
         MaterialTheme(
             colorScheme = materialColors,
@@ -69,5 +70,10 @@ object SnapTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalSnapShapes.current
+
+    val motion: SnapMotion
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSnapMotion.current
 }
 
