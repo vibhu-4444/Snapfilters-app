@@ -4,6 +4,7 @@ import com.snapfilters.core.common.dispatchers.CoroutineDispatchers
 import com.snapfilters.feature.camera.core.CameraCapabilityProber
 import com.snapfilters.feature.camera.model.CameraAspectRatio
 import com.snapfilters.feature.camera.model.CameraCapabilities
+import com.snapfilters.feature.camera.model.CameraMode
 import com.snapfilters.feature.camera.model.FlashMode
 import com.snapfilters.feature.camera.model.LensFacing
 import com.snapfilters.feature.camera.model.TimerMode

@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.InsertDriveFile
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,12 +67,26 @@ fun ShareBottomSheet(
 
         // Option 2: Share Original File (Untouched bytes)
         ShareOptionRow(
-            icon = Icons.Default.InsertDriveFile,
+            icon = Icons.AutoMirrored.Filled.InsertDriveFile,
             title = "Share Original File",
             description = ShareCopyStrings.ORIGINAL_EXPLANATION,
             disclaimer = ShareCopyStrings.RECEIVER_DISCLAIMER,
             onClick = { onSelectShareMode(ShareMode.ORIGINAL_FILE) }
         )
+
+        Spacer(modifier = Modifier.height(SnapTheme.spacing.md))
+
+        Button(
+            onClick = onDismiss,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = SnapTheme.colors.surfaceBase,
+                contentColor = SnapTheme.colors.textSecondary
+            ),
+            shape = SnapTheme.shapes.control,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(text = "Cancel", style = SnapTheme.typography.label)
+        }
     }
 }
 
