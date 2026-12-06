@@ -244,30 +244,13 @@ fun EditorScreen(
                 }
 
                 // Export Status Pill
-                AnimatedVisibility(
-                    visible = uiState.statusBanner != null,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
+                StatusBannerPill(
+                    message = uiState.statusBanner,
+                    onDismiss = viewModel::clearStatusBanner,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(SnapTheme.colors.surfaceBase.copy(alpha = 0.94f))
-                            .border(1.dp, SnapTheme.colors.accent, CircleShape)
-                            .clickable { viewModel.clearStatusBanner() }
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = uiState.statusBanner.orEmpty(),
-                            color = SnapTheme.colors.textPrimary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
+                )
             }
 
             // Bottom Controls: Intensity Slider + Live Filter Carousel
@@ -342,6 +325,36 @@ fun EditorScreen(
                 onConfirmSave = viewModel::confirmSave,
                 onDismiss = viewModel::dismissSaveSheet,
                 modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusBannerPill(
+    message: String?,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AnimatedVisibility(
+        visible = message != null,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(SnapTheme.colors.surfaceBase.copy(alpha = 0.94f))
+                .border(1.dp, SnapTheme.colors.accent, CircleShape)
+                .clickable(onClick = onDismiss)
+                .padding(horizontal = 14.dp, vertical = 6.dp)
+        ) {
+            Text(
+                text = message.orEmpty(),
+                color = SnapTheme.colors.textPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
             )
         }
     }
