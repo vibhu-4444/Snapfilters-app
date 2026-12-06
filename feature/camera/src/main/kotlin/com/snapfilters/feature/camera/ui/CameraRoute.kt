@@ -179,15 +179,26 @@ fun CameraRoute(
         }
     }
 
-    // Handle Tap-to-Focus
-    LaunchedEffect(uiState.focusSequence) {
-        val focus = uiState.focusPoint ?: return@LaunchedEffect
+    // Handle Tap-to-Focus and persistent AE/AF Lock
+    LaunchedEffect(uiState.focusSequence, uiState.settings.isFocusLocked) {
         val pv = previewViewInstance ?: return@LaunchedEffect
+        val cam = activeCamera ?: return@LaunchedEffect
         try {
-            val factory = pv.meteringPointFactory
-            val point = factory.createPoint(focus.first * pv.width, focus.second * pv.height)
-            val action = FocusMeteringAction.Builder(point).build()
-            activeCamera?.cameraControl?.startFocusAndMetering(action)
+            val focus = uiState.focusPoint
+            if (focus == null && !uiState.settings.isFocusLocked) {
+                cam.cameraControl.cancelFocusAndMetering()
+                return@LaunchedEffect
+            }
+            val targetPoint = focus ?: Pair(0.5f, 0.5f)
+            if (pv.width > 0 && pv.height > 0) {
+                val factory = pv.meteringPointFactory
+                val point = factory.createPoint(targetPoint.first * pv.width, targetPoint.second * pv.height)
+                val builder = FocusMeteringAction.Builder(point)
+                if (uiState.settings.isFocusLocked) {
+                    builder.disableAutoCancel()
+                }
+                cam.cameraControl.startFocusAndMetering(builder.build())
+            }
         } catch (e: Exception) {
             Log.e("SnapfiltersCamera", "Focus metering failed", e)
         }
