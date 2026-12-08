@@ -89,8 +89,7 @@ jobs:
           retention-days: 90
 
       - name: Run Unit Tests
-        continue-on-error: true
-        run: gradle test --continue
+        run: gradle testDebugUnitTest --continue --stacktrace
 
       - name: Publish Nightly / Continuous GitHub Release
         if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
